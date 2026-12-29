@@ -29,12 +29,70 @@ button,select{margin:10px 4px;padding:10px 18px;border:0;border-radius:10px;back
 <div id="board"></div>
 <select id="level"><option value="1">سهل</option><option value="2" selected>وسط</option><option value="3">صعب</option></select>
 <button id="new">لعبة جديدة</button>
+<button id="mode">ضد صديق</button>
 <script type="module">
 const CLIENT_ID = "1586476244361547879";
 const inDiscord = new URLSearchParams(location.search).has("frame_id");
 // داخل ديسكورد تمر الطلبات على URL Mapping (/npm)
 const base = inDiscord ? "" : "https://cdn.jsdelivr.net";
 const $ = id => document.getElementById(id);
+const DB = inDiscord ? "/db" : "https://chess-bot-6b40a-default-rtdb.firebaseio.com";
+const ROOM = `${DB}/rooms/${new URLSearchParams(location.search).get("channel_id") || "test"}`;
+const STALE = 15000;
+let myId = Math.random().toString(36).slice(2);
+try { myId = sessionStorage.getItem("id") || myId; sessionStorage.setItem("id", myId); } catch {}
+let online = false, seat = null, players = {}, seen = "", sending = false;
+
+async function api(path, method = "GET", body, headers = {}) {
+  const res = await fetch(`${ROOM}${path}.json`, {method, headers,
+    body: body === undefined ? undefined : JSON.stringify(body)});
+  if (!res.ok && res.status !== 412) throw new Error("قاعدة البيانات " + res.status);
+  return res;
+}
+// أول لاعب يدخل أبيض والثاني أسود، والباقي مشاهدين
+async function claim() {
+  for (const color of ["w", "b"]) {
+    const res = await api("/players/" + color, "GET", undefined, {"X-Firebase-ETag": "true"});
+    const p = await res.json();
+    if (p && p.id !== myId && Date.now() - p.t < STALE) continue;
+    const put = await api("/players/" + color, "PUT", {id: myId, t: Date.now()}, {"if-match": res.headers.get("ETag")});
+    if (put.ok) return color;
+  }
+  return null;
+}
+async function save() {
+  sending = true;
+  const data = {fen: game.fen(), last: last ? {from: last.from, to: last.to} : null};
+  seen = JSON.stringify(data);
+  try { await api("/game", "PUT", data); } catch (e) { $("status").textContent = e.message; }
+  sending = false;
+}
+async function sync() {
+  if (!online || sending) return;
+  try {
+    const mine = seat && players[seat]?.id === myId;
+    if (!seat || (players[seat] && !mine)) seat = await claim();
+    else await api("/players/" + seat, "PUT", {id: myId, t: Date.now()});
+    const room = await (await api("")).json() || {};
+    if (!online || sending) return;
+    players = room.players || {};
+    const text = JSON.stringify(room.game || null);
+    if (text !== seen) {
+      seen = text;
+      game = room.game ? new Chess(room.game.fen) : new Chess();
+      last = room.game?.last || null;
+      selected = null;
+    }
+    draw();
+  } catch (e) { $("status").textContent = e.message; }
+}
+async function loop() { await sync(); setTimeout(loop, 1000); }
+function setMode(value) {
+  online = value; seat = null; players = {}; seen = "";
+  $("mode").textContent = online ? "ضد البوت" : "ضد صديق";
+  $("level").hidden = online;
+  restart();
+}
 const GLYPH = {k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"};
 const VALUE = {p:100,n:320,b:330,r:500,q:900,k:0};
 let Chess, game, selected = null, last = null, busy = false, round = 0;
@@ -73,10 +131,24 @@ function botMove() {
   }
   last = game.move(best);
 }
+function statusText() {
+  if (!online) return game.isCheckmate() ? (game.turn() === "w" ? "كش مات! فاز البوت" : "كش مات! فزت 🎉")
+    : game.isDraw() ? "تعادل" : busy ? "البوت يفكر..." : game.isCheck() ? "كش!" : "دورك (الأبيض)";
+  const other = players[seat === "w" ? "b" : "w"];
+  if (game.isCheckmate()) return !seat ? "كش مات!" : game.turn() === seat ? "كش مات! خسرت" : "كش مات! فزت 🎉";
+  if (game.isDraw()) return "تعادل";
+  if (!seat) return "أنت تشاهد المباراة";
+  if (!other || Date.now() - other.t > STALE) return "بانتظار صديقك...";
+  return (game.turn() === seat ? "دورك" : "دور صديقك") + (seat === "w" ? " (أنت الأبيض)" : " (أنت الأسود)")
+    + (game.isCheck() ? " كش!" : "");
+}
 function draw() {
   const targets = selected ? game.moves({square: selected, verbose: true}).map(m => m.to) : [];
   $("board").innerHTML = "";
-  game.board().forEach((row, r) => row.forEach((p, f) => {
+  const flip = online && seat === "b";  // الأسود يشوف اللوحة من جهته
+  const rows = flip ? game.board().map(r => [...r].reverse()).reverse() : game.board();
+  rows.forEach((row, y) => row.forEach((p, x) => {
+    const r = flip ? 7 - y : y, f = flip ? 7 - x : x;
     const name = "abcdefgh"[f] + (8 - r);
     const el = document.createElement("div");
     el.className = "sq" + ((r + f) % 2 ? " dark" : "");
@@ -92,15 +164,16 @@ function draw() {
     el.onclick = () => tap(name, targets);
     $("board").appendChild(el);
   }));
-  $("status").textContent = game.isCheckmate() ? (game.turn() === "w" ? "كش مات! فاز البوت" : "كش مات! فزت 🎉")
-    : game.isDraw() ? "تعادل" : busy ? "البوت يفكر..." : game.isCheck() ? "كش!" : "دورك (الأبيض)";
+  $("status").textContent = statusText();
 }
 function tap(name, targets) {
   if (busy || game.isGameOver()) return;
+  if (online && (sending || game.turn() !== seat)) return;
   if (targets.includes(name)) {
     last = game.move({from: selected, to: name, promotion: "q"});
     selected = null;
-    if (!game.isGameOver()) {
+    if (online) save();
+    else if (!game.isGameOver()) {
       busy = true;
       const mine = round;
       draw();
@@ -111,7 +184,7 @@ function tap(name, targets) {
       return;
     }
   } else {
-    selected = game.get(name)?.color === "w" ? name : null;
+    selected = game.get(name)?.color === game.turn() ? name : null;
   }
   draw();
 }
@@ -124,8 +197,19 @@ try {
     await new DiscordSDK(CLIENT_ID).ready();
   }
   ({Chess} = await import(base + "/npm/chess.js@1.0.0/+esm"));
-  $("new").onclick = restart;
-  restart();
+  $("new").onclick = () => {
+    if (online && !seat) return;
+    restart();
+    if (online) save();
+  };
+  $("mode").onclick = () => setMode(!online);
+  let friend = false;
+  try {  // البوت يكتب وقت فتح المباراة الجماعية
+    const open = await (await api("/open")).json();
+    friend = !!open && Date.now() - open < 120000;
+  } catch {}
+  setMode(friend);
+  loop();
 } catch (error) {
   $("status").textContent = "تعذر التحميل: " + error.message;
 }
