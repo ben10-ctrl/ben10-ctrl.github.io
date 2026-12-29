@@ -115,6 +115,10 @@ function setMode(value) {
   $("new").hidden = online;
   restart();
 }
+const GLYPH = {k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"};
+const VALUE = {p:100,n:320,b:330,r:500,q:900,k:0};
+let Chess, game, selected = null, last = null, busy = false, round = 0;
+
 function evaluate() {
   let score = 0;
   game.board().forEach((row, r) => row.forEach((p, f) => {
