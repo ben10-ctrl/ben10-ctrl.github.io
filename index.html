@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>شطرنج</title>
+<style>
+body{margin:0;background:#0a081a;color:#fff;font-family:sans-serif;text-align:center;
+  padding:calc(env(safe-area-inset-top) + 56px) 8px calc(env(safe-area-inset-bottom) + 8px)}
+h1{color:#e6aaff;margin:4px;font-size:26px}
+#status{color:#78e6ff;margin:8px;min-height:24px}
+#board{direction:ltr;display:grid;grid-template-columns:repeat(8,1fr);width:min(96vw,62vh);margin:auto;
+  border:3px solid #be5aff;border-radius:8px;overflow:hidden}
+.sq{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:min(9.5vw,6vh);
+  background:#c8b9e6;user-select:none;position:relative}
+.dark{background:#7d5faf}
+.last{background:#dcbe5a}
+.sel{background:#5adca0}
+.target::after{content:"";position:absolute;width:28%;height:28%;border-radius:50%;background:#0a081a88}
+.w{color:#fff;text-shadow:0 0 3px #000,0 0 2px #000}
+.b{color:#15102b}
+button,select{margin:10px 4px;padding:10px 18px;border:0;border-radius:10px;background:#5865f2;color:#fff;font-size:16px}
+</style>
+</head>
+<body>
+<h1>شطرنج</h1>
+<div id="status">جاري التحميل...</div>
+<div id="board"></div>
+<select id="level"><option value="1">سهل</option><option value="2" selected>وسط</option><option value="3">صعب</option></select>
+<button id="new">لعبة جديدة</button>
+<script type="module">
+const CLIENT_ID = "1586476244361547879";
+const inDiscord = new URLSearchParams(location.search).has("frame_id");
+// داخل ديسكورد تمر الطلبات على URL Mapping (/npm)
+const base = inDiscord ? "" : "https://cdn.jsdelivr.net";
+const $ = id => document.getElementById(id);
+const GLYPH = {k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"};
+const VALUE = {p:100,n:320,b:330,r:500,q:900,k:0};
+let Chess, game, selected = null, last = null, busy = false, round = 0;
+
+function evaluate() {
+  let score = 0;
+  game.board().forEach((row, r) => row.forEach((p, f) => {
+    if (!p) return;
+    const center = p.type === "k" ? 0 : 14 - 4 * (Math.abs(r - 3.5) + Math.abs(f - 3.5));
+    score += (p.color === game.turn() ? 1 : -1) * (VALUE[p.type] + center);
+  }));
+  return score;
+}
+function search(depth, alpha, beta) {
+  if (game.isCheckmate()) return -100000 - depth;
+  if (game.isDraw()) return 0;
+  if (depth === 0) return evaluate();
+  const moves = game.moves({verbose: true}).sort((a, b) => !!b.captured - !!a.captured);
+  for (const m of moves) {
+    game.move(m);
+    const score = -search(depth - 1, -beta, -alpha);
+    game.undo();
+    if (score >= beta) return beta;
+    if (score > alpha) alpha = score;
+  }
+  return alpha;
+}
+function botMove() {
+  const depth = Number($("level").value) - 1;
+  let best = null, bestScore = -Infinity;
+  for (const m of game.moves({verbose: true})) {
+    game.move(m);
+    const score = -search(depth, -Infinity, Infinity) + Math.random() * (depth ? 5 : 80);
+    game.undo();
+    if (score > bestScore) { best = m; bestScore = score; }
+  }
+  last = game.move(best);
+}
+function draw() {
+  const targets = selected ? game.moves({square: selected, verbose: true}).map(m => m.to) : [];
+  $("board").innerHTML = "";
+  game.board().forEach((row, r) => row.forEach((p, f) => {
+    const name = "abcdefgh"[f] + (8 - r);
+    const el = document.createElement("div");
+    el.className = "sq" + ((r + f) % 2 ? " dark" : "");
+    if (last && (name === last.from || name === last.to)) el.classList.add("last");
+    if (name === selected) el.classList.add("sel");
+    if (targets.includes(name)) el.classList.add("target");
+    if (p) {
+      const s = document.createElement("span");
+      s.className = p.color;
+      s.textContent = GLYPH[p.type] + "\uFE0E";
+      el.appendChild(s);
+    }
+    el.onclick = () => tap(name, targets);
+    $("board").appendChild(el);
+  }));
+  $("status").textContent = game.isCheckmate() ? (game.turn() === "w" ? "كش مات! فاز البوت" : "كش مات! فزت 🎉")
+    : game.isDraw() ? "تعادل" : busy ? "البوت يفكر..." : game.isCheck() ? "كش!" : "دورك (الأبيض)";
+}
+function tap(name, targets) {
+  if (busy || game.isGameOver()) return;
+  if (targets.includes(name)) {
+    last = game.move({from: selected, to: name, promotion: "q"});
+    selected = null;
+    if (!game.isGameOver()) {
+      busy = true;
+      const mine = round;
+      draw();
+      setTimeout(() => {
+        if (mine !== round) return;
+        botMove(); busy = false; draw();
+      }, 100);
+      return;
+    }
+  } else {
+    selected = game.get(name)?.color === "w" ? name : null;
+  }
+  draw();
+}
+function restart() {
+  round++; game = new Chess(); selected = last = null; busy = false; draw();
+}
+try {
+  if (inDiscord) {
+    const {DiscordSDK} = await import("/npm/@discord/embedded-app-sdk@2.1.0/+esm");
+    await new DiscordSDK(CLIENT_ID).ready();
+  }
+  ({Chess} = await import(base + "/npm/chess.js@1.0.0/+esm"));
+  $("new").onclick = restart;
+  restart();
+} catch (error) {
+  $("status").textContent = "تعذر التحميل: " + error.message;
+}
+</script>
+</body>
+</html>
