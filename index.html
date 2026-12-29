@@ -5,7 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>شطرنج</title>
 <style>
-body{margin:0;background:#0a081a;color:#fff;font-family:sans-serif;text-align:center;
+html{background:#0a081a}
+#bg{position:fixed;inset:0;z-index:-1;overflow:hidden;background:
+  radial-gradient(circle at 10% 10%,#7b1fd0aa,transparent 45%),
+  radial-gradient(circle at 95% 55%,#008fd0aa,transparent 45%),
+  radial-gradient(circle at 20% 95%,#d0208aaa,transparent 45%),#0a081a}
+#bg span{position:absolute;opacity:.4;color:transparent;-webkit-text-stroke:2px currentColor;text-shadow:0 0 14px currentColor}
+body{margin:0;color:#fff;font-family:sans-serif;text-align:center;
   padding:calc(env(safe-area-inset-top) + 56px) 8px calc(env(safe-area-inset-bottom) + 8px)}
 h1{color:#e6aaff;margin:4px;font-size:26px}
 #status{color:#78e6ff;margin:8px;min-height:24px}
@@ -26,7 +32,8 @@ button,select{margin:10px 4px;padding:10px 18px;border:0;border-radius:10px;back
 </style>
 </head>
 <body>
-<h1>شطرنج <small style="font-size:13px">v6</small></h1>
+<div id="bg"></div>
+<h1>شطرنج <small style="font-size:13px">v7</small></h1>
 <div id="watchers"></div>
 <div id="status">جاري التحميل...</div>
 <div class="taken" id="top"></div>
@@ -237,10 +244,37 @@ function tap(name, targets) {
   }
   draw();
 }
+let startedAt = 0, duration = null;
+function result() {
+  if (!game.isGameOver()) return null;
+  return game.isCheckmate() ? (game.turn() === "w" ? "loss" : "win") : "draw";
+}
+// يرسل حالة اللعبة الفردية عشان البوت يكتب النتيجة والوقت
+async function reportSolo() {
+  if (!online && game) {
+    const r = result();
+    if (r && duration === null) duration = Date.now() - startedAt;
+    try { await api("/solo", "PUT", {t: {".sv": "timestamp"}, result: r, ms: duration ?? Date.now() - startedAt}); } catch {}
+  }
+  setTimeout(reportSolo, 2000);
+}
+function decorate() {
+  const colors = ["#e6aaff", "#78e6ff", "#ff5aaa", "#ffcd46"];
+  [..."♚♛♜♝♞♟♞♜♛♝♚♟♜♞"].forEach((piece, i) => {
+    const el = document.createElement("span");
+    el.textContent = piece + "\uFE0E";
+    // توزيع على الجوانب والأعلى والأسفل
+    el.style.cssText = `left:${(i * 37) % 90}%;top:${(i * 53 + 4) % 92}%;font-size:${34 + (i % 4) * 14}px;` +
+      `color:${colors[i % 4]};transform:rotate(${(i % 5) * 14 - 28}deg)`;
+    $("bg").appendChild(el);
+  });
+}
 function restart() {
+  startedAt = Date.now(); duration = null;
   round++; game = new Chess(); selected = last = null; busy = false; draw();
 }
 try {
+  decorate();
   if (inDiscord) {
     const {DiscordSDK} = await import("/npm/@discord/embedded-app-sdk@2.1.0/+esm");
     await new DiscordSDK(CLIENT_ID).ready();
@@ -255,6 +289,7 @@ try {
   } catch {}
   setMode(friend);
   loop();
+  reportSolo();
 } catch (error) {
   $("status").textContent = "تعذر التحميل: " + error.message;
 }
