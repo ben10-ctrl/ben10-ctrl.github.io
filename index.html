@@ -14,6 +14,8 @@ h1{color:#e6aaff;margin:4px;font-size:26px}
   border:3px solid #be5aff;border-radius:8px;overflow:hidden}
 .sq{min-width:0;min-height:0;overflow:hidden;line-height:1;display:flex;align-items:center;justify-content:center;font-size:min(8.5vw,5.2vh);
   background:#c8b9e6;user-select:none;position:relative}
+.taken{min-height:26px;margin:5px;font-size:15px}
+.taken span{font-size:22px}
 .dark{background:#7d5faf}
 .last{background:#dcbe5a}
 .sel{background:#5adca0}
@@ -24,10 +26,12 @@ button,select{margin:10px 4px;padding:10px 18px;border:0;border-radius:10px;back
 </style>
 </head>
 <body>
-<h1>شطرنج</h1>
+<h1>شطرنج <small style="font-size:13px">v6</small></h1>
 <div id="watchers"></div>
 <div id="status">جاري التحميل...</div>
+<div class="taken" id="top"></div>
 <div id="board"></div>
+<div class="taken" id="bottom"></div>
 <select id="level"><option value="1">سهل</option><option value="2" selected>وسط</option><option value="3">صعب</option></select>
 <button id="new">لعبة جديدة</button>
 
@@ -105,6 +109,11 @@ async function sync() {
       over = "left";
       await api("/over", "PUT", over);
     }
+    // يسجل النتيجة عشان البوت يعرضها
+    if (!over && seat && players.w && players.b && game.isGameOver()) {
+      over = game.isCheckmate() ? (game.turn() === "w" ? "b" : "w") : "draw";
+      await api("/over", "PUT", over);
+    }
     draw();
   } catch (e) { $("status").textContent = e.message; }
 }
@@ -165,7 +174,24 @@ function statusText() {
   return (game.turn() === seat ? "دورك" : "دور خصمك") + (seat === "w" ? " (أنت الأبيض)" : " (أنت الأسود)")
     + (game.isCheck() ? " كش!" : "");
 }
+function showTaken() {
+  const count = {w: {}, b: {}};
+  game.board().flat().forEach(p => { if (p) count[p.color][p.type] = (count[p.color][p.type] || 0) + 1; });
+  // القطع اللي أكلها هذا اللون = الناقص من قطع الخصم
+  const line = (color, label) => {
+    const victim = color === "w" ? "b" : "w";
+    let icons = "";
+    for (const [type, total] of Object.entries({q:1, r:2, b:2, n:2, p:8}))
+      icons += (GLYPH[type] + "\uFE0E").repeat(Math.max(0, total - (count[victim][type] || 0)));
+    return `${label}: <span class="${victim}">${icons || "—"}</span>`;
+  };
+  const me = seat || "w", other = me === "w" ? "b" : "w";
+  const spectator = online && !seat;
+  $("bottom").innerHTML = line(me, spectator ? "الأبيض أكل" : "أنت أكلت");
+  $("top").innerHTML = line(other, spectator ? "الأسود أكل" : online ? "خصمك أكل" : "البوت أكل");
+}
 function draw() {
+  showTaken();
   const targets = selected ? game.moves({square: selected, verbose: true}).map(m => m.to) : [];
   $("board").innerHTML = "";
   const flip = online && seat === "b";  // الأسود يشوف اللوحة من جهته
