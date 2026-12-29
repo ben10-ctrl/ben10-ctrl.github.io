@@ -33,7 +33,7 @@ button,select{margin:10px 4px;padding:10px 18px;border:0;border-radius:10px;back
 </head>
 <body>
 <div id="bg"></div>
-<h1>شطرنج <small style="font-size:13px">v7</small></h1>
+<h1>شطرنج <small style="font-size:13px">v8</small></h1>
 <div id="watchers"></div>
 <div id="status">جاري التحميل...</div>
 <div class="taken" id="top"></div>
@@ -109,12 +109,6 @@ async function sync() {
       game = room.game ? new Chess(room.game.fen) : new Chess();
       last = room.game?.last || null;
       selected = null;
-    }
-    // إذا خرج أحد اللاعبين تنلغي المباراة
-    if (!over && seat && players.w && players.b && !game.isGameOver()
-        && [players.w, players.b].some(p => now() - p.t > STALE)) {
-      over = "left";
-      await api("/over", "PUT", over);
     }
     // يسجل النتيجة عشان البوت يعرضها
     if (!over && seat && players.w && players.b && game.isGameOver()) {
@@ -199,6 +193,7 @@ function showTaken() {
 }
 function draw() {
   showTaken();
+  if (!online && !reported && game.isGameOver()) sendSolo();
   const targets = selected ? game.moves({square: selected, verbose: true}).map(m => m.to) : [];
   $("board").innerHTML = "";
   const flip = online && seat === "b";  // الأسود يشوف اللوحة من جهته
@@ -250,12 +245,16 @@ function result() {
   return game.isCheckmate() ? (game.turn() === "w" ? "loss" : "win") : "draw";
 }
 // يرسل حالة اللعبة الفردية عشان البوت يكتب النتيجة والوقت
+let reported = false;
+async function sendSolo() {
+  const r = result();
+  if (r && duration === null) duration = Date.now() - startedAt;
+  if (r) reported = true;
+  try { await api("/solo", "PUT", {result: r, ms: duration ?? Date.now() - startedAt}); }
+  catch { reported = false; }
+}
 async function reportSolo() {
-  if (!online && game) {
-    const r = result();
-    if (r && duration === null) duration = Date.now() - startedAt;
-    try { await api("/solo", "PUT", {t: {".sv": "timestamp"}, result: r, ms: duration ?? Date.now() - startedAt}); } catch {}
-  }
+  if (!online && game) await sendSolo();
   setTimeout(reportSolo, 2000);
 }
 function decorate() {
@@ -270,7 +269,7 @@ function decorate() {
   });
 }
 function restart() {
-  startedAt = Date.now(); duration = null;
+  startedAt = Date.now(); duration = null; reported = false;
   round++; game = new Chess(); selected = last = null; busy = false; draw();
 }
 try {
