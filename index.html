@@ -33,7 +33,7 @@ button,select{margin:10px 4px;padding:10px 18px;border:0;border-radius:10px;back
 </head>
 <body>
 <div id="bg"></div>
-<h1>شطرنج <small style="font-size:13px">v8</small></h1>
+<h1>شطرنج <small style="font-size:13px">v9</small></h1>
 <div id="watchers"></div>
 <div id="status">جاري التحميل...</div>
 <div class="taken" id="top"></div>
@@ -58,7 +58,7 @@ let over = null, matchId = null, offset = 0;
 const now = () => Date.now() + offset;  // وقت السيرفر
 
 async function api(path, method = "GET", body, headers = {}) {
-  const res = await fetch(`${ROOM}${path}.json`, {method, headers,
+  const res = await fetch(`${ROOM}${path}.json`, {method, headers, cache: "no-store",
     body: body === undefined ? undefined : JSON.stringify(body)});
   if (!res.ok && res.status !== 412) throw new Error("قاعدة البيانات " + res.status);
   return res;
@@ -66,13 +66,14 @@ async function api(path, method = "GET", body, headers = {}) {
 // أول لاعبين يدخلون يأخذون الأبيض والأسود، والمقعد ما يتبدل، والباقي مشاهدين
 async function claim() {
   for (const color of ["w", "b"]) {
-    const res = await api("/players/" + color, "GET", undefined, {"X-Firebase-ETag": "true"});
-    const p = await res.json();
+    const p = await (await api("/players/" + color)).json();
     if (p?.id === myId) return color;
     if (p) continue;
-    const put = await api("/players/" + color, "PUT", {id: myId, t: {".sv": "timestamp"}},
-      {"if-match": res.headers.get("ETag")});
-    if (put.ok) return color;
+    await api("/players/" + color, "PUT", {id: myId, t: {".sv": "timestamp"}});
+    // لو اثنين حجزوا نفس المقعد بنفس اللحظة، آخر واحد هو اللي يثبت
+    await new Promise(done => setTimeout(done, 700));
+    const check = await (await api("/players/" + color)).json();
+    if (check?.id === myId) return color;
   }
   return null;
 }
@@ -170,7 +171,7 @@ function statusText() {
   if (over === "timeout") return "انلغت المباراة، ما دخل أحد.";
   if (game.isCheckmate()) return !seat ? "كش مات!" : game.turn() === seat ? "كش مات! خسرت" : "كش مات! فزت 🎉";
   if (game.isDraw()) return "تعادل";
-  if (!players.w || !players.b) return "بانتظار الخصم...";
+  if (!players.w || !players.b) return `بانتظار الخصم... (الأبيض ${players.w ? "✓" : "✗"}، الأسود ${players.b ? "✓" : "✗"})`;
   if (!seat) return "أنت تشاهد المباراة، الدور: " + (game.turn() === "w" ? "الأبيض" : "الأسود");
   return (game.turn() === seat ? "دورك" : "دور خصمك") + (seat === "w" ? " (أنت الأبيض)" : " (أنت الأسود)")
     + (game.isCheck() ? " كش!" : "");
