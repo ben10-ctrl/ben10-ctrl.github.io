@@ -9,9 +9,10 @@ body{margin:0;background:#0a081a;color:#fff;font-family:sans-serif;text-align:ce
   padding:calc(env(safe-area-inset-top) + 56px) 8px calc(env(safe-area-inset-bottom) + 8px)}
 h1{color:#e6aaff;margin:4px;font-size:26px}
 #status{color:#78e6ff;margin:8px;min-height:24px}
-#board{direction:ltr;display:grid;grid-template-columns:repeat(8,1fr);width:min(96vw,62vh);margin:auto;
+#board{direction:ltr;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));
+  width:min(94vw,58vh);aspect-ratio:1;margin:auto;
   border:3px solid #be5aff;border-radius:8px;overflow:hidden}
-.sq{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:min(9.5vw,6vh);
+.sq{min-width:0;min-height:0;overflow:hidden;line-height:1;display:flex;align-items:center;justify-content:center;font-size:min(8.5vw,5.2vh);
   background:#c8b9e6;user-select:none;position:relative}
 .dark{background:#7d5faf}
 .last{background:#dcbe5a}
