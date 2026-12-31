@@ -24,6 +24,18 @@ button{margin:8px;padding:10px 22px;border:0;border-radius:10px;background:#5865
 <div id="levels" hidden><h2>اختر مستوى البوت</h2><button data-level="1">متوسط</button><button data-level="2">صعب</button></div>
 <button id="new">لعبة جديدة</button>
 <script type="module">
+function hello() {  // يبلغ ديسكورد فوراً إن الصفحة جاهزة، بدون انتظار المكتبة
+  const query = new URLSearchParams(location.search);
+  let answered = false;
+  addEventListener("message", () => answered = true);
+  (window.parent.opener ?? window.parent).postMessage(
+    [0, {v: 1, encoding: "json", client_id: "1586476244361547879", frame_id: query.get("frame_id")}],
+    document.referrer || "*");
+  setTimeout(() => {  // احتياط: إذا ما رد ديسكورد نستخدم المكتبة الرسمية
+    if (!answered) import("/npm/@discord/embedded-app-sdk@2.1.0/+esm")
+      .then(({DiscordSDK}) => new DiscordSDK("1586476244361547879").ready()).catch(console.error);
+  }, 4000);
+}
 const query = new URLSearchParams(location.search), inDiscord = query.has("frame_id");
 const DB = inDiscord ? "/db" : "https://chess-bot-6b40a-default-rtdb.firebaseio.com";
 const ROOM = `${DB}/rooms/${query.get("channel_id") || "test"}`;
@@ -115,12 +127,12 @@ function draw() {
   const colors = {r: "#ff3d6e", y: "#ffcc20"}, p = k => 30 + k * 68;
   let boxes = "", lines = "", hits = "", dots = "";
   [...state.boxes].forEach((v, b) => {
-    if (v !== ".") boxes += `<rect x="${p(b % N) + 5}" y="${p(Math.floor(b / N)) + 5}" width="58" height="58" rx="8" fill="${colors[v]}" opacity=".55"/>`;
+    if (v !== ".") boxes += `<rect x="${p(b % N) + 5}" y="${p(Math.floor(b / N)) + 5}" width="58" height="58" rx="8" fill="${colors[v]}"/>`;
   });
   [...state.lines].forEach((v, i) => {
     const flat = i < H, r = flat ? Math.floor(i / N) : Math.floor((i - H) / (N + 1)), c = flat ? i % N : (i - H) % (N + 1);
     const at = `x1="${p(c)}" y1="${p(r)}" x2="${p(c + (flat ? 1 : 0))}" y2="${p(r + (flat ? 0 : 1))}"`;
-    lines += `<line ${at} stroke="${v === "." ? "#2c2466" : i === state.last ? "#78e6ff" : colors[v]}" stroke-width="9" stroke-linecap="round"/>`;
+    lines += `<line ${at} stroke="${v === "." ? "#2c2466" : colors[v]}" stroke-width="${i === state.last ? 14 : 9}" stroke-linecap="round"/>`;
     if (v === ".")  // منطقة لمس أعرض من الخط
       hits += `<rect data-i="${i}" x="${p(c) + (flat ? 12 : -22)}" y="${p(r) + (flat ? -22 : 12)}" width="44" height="44" fill="transparent"/>`;
   });
@@ -172,10 +184,7 @@ async function sync() {
   setTimeout(sync, 1000);
 }
 draw();
-if (inDiscord)
-  import("/npm/@discord/embedded-app-sdk@2.1.0/+esm")
-    .then(({DiscordSDK}) => new DiscordSDK("1586476244361547879").ready())
-    .catch(error => console.error(error));
+if (inDiscord) hello();
 const mode = query.get("mode");  // يجي من الصفحة الأولى فما ننتظر القاعدة
 online = mode ? mode === "friend" : !!(await api("").catch(() => null))?.open;
 ready = true;

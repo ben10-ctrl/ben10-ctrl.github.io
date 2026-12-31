@@ -40,7 +40,7 @@ button,select{margin:10px 4px;padding:10px 18px;border:0;border-radius:10px;back
 <div id="bg"></div>
 <div id="bots" hidden><h2>اختر خصمك</h2></div>
 <div id="promo" hidden><div>اختر قطعة الترقية</div><div id="choices"></div></div>
-<h1>شطرنج <small style="font-size:13px">v17</small></h1>
+<h1>شطرنج <small style="font-size:13px">v19</small></h1>
 <div id="watchers"></div>
 <div id="status">جاري التحميل...</div>
 <div class="taken" id="top"></div>
@@ -49,6 +49,18 @@ button,select{margin:10px 4px;padding:10px 18px;border:0;border-radius:10px;back
 <button id="new">لعبة جديدة</button>
 
 <script type="module">
+function hello() {  // يبلغ ديسكورد فوراً إن الصفحة جاهزة، بدون انتظار المكتبة
+  const query = new URLSearchParams(location.search);
+  let answered = false;
+  addEventListener("message", () => answered = true);
+  (window.parent.opener ?? window.parent).postMessage(
+    [0, {v: 1, encoding: "json", client_id: "1586476244361547879", frame_id: query.get("frame_id")}],
+    document.referrer || "*");
+  setTimeout(() => {  // احتياط: إذا ما رد ديسكورد نستخدم المكتبة الرسمية
+    if (!answered) import("/npm/@discord/embedded-app-sdk@2.1.0/+esm")
+      .then(({DiscordSDK}) => new DiscordSDK("1586476244361547879").ready()).catch(console.error);
+  }, 4000);
+}
 const CLIENT_ID = "1586476244361547879";
 const inDiscord = new URLSearchParams(location.search).has("frame_id");
 // داخل ديسكورد تمر الطلبات على URL Mapping (/npm)
@@ -340,14 +352,22 @@ try {
     // نمرر طريقة اللعب عشان الصفحة التالية ما تسأل القاعدة مرة ثانية
     const next = new URLSearchParams(location.search);
     next.set("mode", room.open ? "friend" : "solo");
-    location.replace(room.app + ".html?" + next);
+    // نحمل اللعبة داخل نفس الصفحة بدون انتقال، لأن بعض نسخ ديسكورد تمنع الانتقال
+    const html = await (await fetch(room.app + ".html", {cache: "no-cache"})).text();
+    history.replaceState(null, "", "?" + next);
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const code = doc.querySelector("script").textContent;
+    doc.querySelectorAll("script").forEach(el => el.remove());
+    document.head.replaceChildren(...doc.head.childNodes);
+    document.body.replaceChildren(...doc.body.childNodes);
+    const script = document.createElement("script");
+    script.type = "module";
+    script.textContent = code;
+    document.body.appendChild(script);
     await new Promise(() => {});
   }
   decorate();
-  if (inDiscord)  // الاتصال بديسكورد يتم بالخلفية عشان اللعبة تظهر بسرعة
-    import("/npm/@discord/embedded-app-sdk@2.1.0/+esm")
-      .then(({DiscordSDK}) => new DiscordSDK(CLIENT_ID).ready())
-      .catch(error => console.error(error));
+  if (inDiscord) hello();
   ({Chess} = await import(base + "/npm/chess.js@1.0.0/+esm"));
   $("new").onclick = openMenu;
   buildMenu();
