@@ -40,7 +40,7 @@ button,select{margin:10px 4px;padding:10px 18px;border:0;border-radius:10px;back
 <div id="bg"></div>
 <div id="bots" hidden><h2>اختر خصمك</h2></div>
 <div id="promo" hidden><div>اختر قطعة الترقية</div><div id="choices"></div></div>
-<h1>شطرنج <small style="font-size:13px">v13</small></h1>
+<h1>شطرنج <small style="font-size:13px">v14</small></h1>
 <div id="watchers"></div>
 <div id="status">جاري التحميل...</div>
 <div class="taken" id="top"></div>
@@ -340,10 +340,10 @@ try {
     await new Promise(() => {});
   }
   decorate();
-  if (inDiscord) {
-    const {DiscordSDK} = await import("/npm/@discord/embedded-app-sdk@2.1.0/+esm");
-    await new DiscordSDK(CLIENT_ID).ready();
-  }
+  if (inDiscord)  // الاتصال بديسكورد يتم بالخلفية عشان اللعبة تظهر بسرعة
+    import("/npm/@discord/embedded-app-sdk@2.1.0/+esm")
+      .then(({DiscordSDK}) => new DiscordSDK(CLIENT_ID).ready())
+      .catch(error => console.error(error));
   ({Chess} = await import(base + "/npm/chess.js@1.0.0/+esm"));
   $("new").onclick = openMenu;
   buildMenu();
@@ -362,4 +362,3 @@ try {
 </script>
 </body>
 </html>
-

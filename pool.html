@@ -9,7 +9,8 @@ body{margin:0;background:radial-gradient(circle at 20% 10%,#4a1580,#0a081a 60%);
 canvas{width:min(94vw,36vh);touch-action:none;display:block;margin:auto}
 button{margin:8px;padding:9px 20px;border:0;border-radius:10px;background:#5865f2;color:#fff;font-size:15px}
 </style></head><body>
-<div id="status">جاري التحميل...</div>
+<div id="status">جاري الاتصال...</div>
+<div id="score" style="margin:4px;font-size:15px;color:#ffd24a"></div>
 <canvas width="440" height="840"></canvas>
 <button id="new">لعبة جديدة</button>
 <script type="module">
@@ -20,7 +21,7 @@ const $ = id => document.getElementById(id), ctx = document.querySelector("canva
 const W = 400, H = 800, R = 11;
 const POCKETS = [[6,6],[394,6],[2,400],[398,400],[6,794],[394,794]];
 const COLORS = ["#fff","#f5c400","#1e5bd8","#d92c2c","#7b2fbf","#f07a12","#12914a","#8c2432","#111"];
-let online = false, seat = null, players = {}, state, moving = false, drag = null, seenShot = 0, shotFrom = null;
+let online = false, seat = null, players = {}, state, moving = false, drag = null, seenShot = 0, ready = false;
 let myId = Math.random().toString(36).slice(2);
 try { myId = sessionStorage.getItem("id") || myId; sessionStorage.setItem("id", myId); } catch {}
 
@@ -36,7 +37,7 @@ function newState() {
   for (let row = 0; row < 5; row++)
     for (let k = 0; k <= row; k++)
       balls.push({n: order[i++], x: 200 + (k - row / 2) * 23, y: 230 - row * 20, on: true});
-  return {balls, turn: 0, group: ["", ""], winner: -1, note: ""};
+  return {balls, score: [0, 0], turn: 0, group: ["", ""], winner: -1, note: ""};
 }
 const clone = v => JSON.parse(JSON.stringify(v));
 const groupOf = n => n === 8 ? "8" : n < 8 ? "solid" : "stripe";
@@ -79,6 +80,7 @@ function step(potted) {
 function judge(potted) {
   const me = state.turn, other = 1 - me, cue = state.balls[0];
   const hadGroup = state.group[me];
+  state.score[me] += potted.filter(n => n).length;  // البيضاء ما تنحسب
   const first = potted.find(n => n && n !== 8);
   if (!hadGroup && first && !potted.includes(0)) {
     state.group[me] = groupOf(first); state.group[other] = first < 8 ? "stripe" : "solid";
@@ -142,7 +144,7 @@ function botShot() {
   const a = best.a + (Math.random() - 0.5) * 0.035;  // خطأ بسيط عشان ما يكون مثالي
   shoot(Math.cos(a) * best.power, Math.sin(a) * best.power);
 }
-const myTurn = () => !moving && state.winner < 0 && (online ? players.p1 && players.p2 && state.turn === (seat === "p1" ? 0 : 1) && !!seat : state.turn === 0);
+const myTurn = () => ready && !moving && state.winner < 0 && (online ? players.p1 && players.p2 && state.turn === (seat === "p1" ? 0 : 1) && !!seat : state.turn === 0);
 function statusText() {
   const me = seat === "p2" ? 1 : 0, kind = g => g === "solid" ? "السادة" : g === "stripe" ? "المخططة" : "غير محددة";
   if (online && (!players.p1 || !players.p2)) return "بانتظار صديقك...";
@@ -172,7 +174,10 @@ function draw() {
     ctx.strokeStyle = `hsl(${120 - 120 * p},90%,55%)`; ctx.lineWidth = 7;
     ctx.beginPath(); ctx.moveTo(c.x - dx / d * 16, c.y - dy / d * 16); ctx.lineTo(c.x - dx / d * (16 + p * 140), c.y - dy / d * (16 + p * 140)); ctx.stroke();
   }
-  $("status").innerHTML = statusText();
+  $("status").innerHTML = ready ? statusText() : "جاري الاتصال...";
+  const me = seat === "p2" ? 1 : 0, watching = online && !seat;
+  $("score").textContent = `${watching ? "اللاعب الأول" : "أنت"} أدخلت: ${state.score[me]}  |  `
+    + `${watching ? "اللاعب الثاني" : online ? "صديقك" : "البوت"}: ${state.score[1 - me]}`;
 }
 const canvas = ctx.canvas;
 const point = e => { const r = canvas.getBoundingClientRect(); return {x: (e.clientX - r.left) / r.width * 440, y: (e.clientY - r.top) / r.height * 840}; };
@@ -213,17 +218,17 @@ async function sync() {
   } catch (e) { $("status").textContent = e.message; }
   setTimeout(sync, 1000);
 }
-try {
-  if (inDiscord) {
-    const {DiscordSDK} = await import("/npm/@discord/embedded-app-sdk@2.1.0/+esm");
-    await new DiscordSDK("1586476244361547879").ready();
-  }
-  const room = await api("").catch(() => null);
-  online = !!room?.open;
-  state = newState();
-  $("new").hidden = online;
-  $("new").onclick = () => { if (!moving) { state = newState(); draw(); } };
-  draw();
-  if (online) sync();
-} catch (error) { $("status").textContent = "تعذر التحميل: " + error.message; }
+state = newState();
+draw();
+if (inDiscord)  // الاتصال بديسكورد يتم بالخلفية
+  import("/npm/@discord/embedded-app-sdk@2.1.0/+esm")
+    .then(({DiscordSDK}) => new DiscordSDK("1586476244361547879").ready())
+    .catch(error => console.error(error));
+const room = await api("").catch(() => null);
+online = !!room?.open;
+ready = true;
+$("new").hidden = online;
+$("new").onclick = () => { if (!moving) { state = newState(); draw(); } };
+draw();
+if (online) sync();
 </script></body></html>
