@@ -11,7 +11,27 @@ canvas{width:min(94vw,36vh);touch-action:none;display:block;margin:auto}
 #levels[hidden]{display:none}
 #levels button{width:220px;font-size:20px}
 button{margin:8px;padding:9px 20px;border:0;border-radius:10px;background:#5865f2;color:#fff;font-size:15px}
+html{background:#0a081a}
+body{background:none}
+#bg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;
+  background:radial-gradient(circle at 0 0,#8a1fe0,transparent 50%),radial-gradient(circle at 100% 30%,#d0208a88,transparent 45%),
+    radial-gradient(circle at 100% 100%,#007acc,transparent 55%),#0a081a}
+/* أرضية شبكة بمنظور تتحرك */
+#floor{position:absolute;left:-50%;width:200%;bottom:0;height:45%;transform:perspective(300px) rotateX(55deg);transform-origin:bottom;
+  background:repeating-linear-gradient(90deg,transparent 0 38px,#be5aff99 38px 40px),repeating-linear-gradient(0deg,transparent 0 38px,#00c8ff88 38px 40px);
+  -webkit-mask-image:linear-gradient(transparent,#000 60%);mask-image:linear-gradient(transparent,#000 60%);animation:run 3s linear infinite}
+@keyframes run{to{background-position:0 40px}}
+/* أعمدة ضوء من السقف */
+.beam{position:absolute;top:-10%;width:90px;height:80%;filter:blur(14px);opacity:.28;transform-origin:top;
+  clip-path:polygon(40% 0,60% 0,100% 100%,0 100%);animation:swing 7s ease-in-out infinite alternate}
+@keyframes swing{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+.ball{position:absolute;border-radius:50%;display:flex;align-items:center;justify-content:center;animation:float 6s ease-in-out infinite alternate}
+.ball b{background:#fff;color:#111;border-radius:50%;width:48%;height:48%;display:flex;align-items:center;justify-content:center}
+@keyframes float{from{transform:translateY(-12px) rotate(-12deg)}to{transform:translateY(14px) rotate(14deg)}}
+canvas{border-radius:14px;box-shadow:0 0 0 2px #be5aff,0 0 22px #be5aff,0 0 46px #00c8ff88;animation:glow 3s ease-in-out infinite alternate}
+@keyframes glow{to{box-shadow:0 0 0 2px #00c8ff,0 0 26px #00c8ff,0 0 56px #be5aff88}}
 </style></head><body>
+<div id="bg"><div id="floor"></div></div>
 <div id="status">جاري الاتصال...</div>
 <div id="score" style="margin:4px;font-size:15px;color:#ffd24a"></div>
 <canvas width="440" height="840"></canvas>
@@ -28,6 +48,22 @@ const COLORS = ["#fff","#f5c400","#1e5bd8","#d92c2c","#7b2fbf","#f07a12","#12914
 let online = false, seat = null, players = {}, state, moving = false, drag = null, seenShot = 0, ready = false, over = null;
 let level = "medium", chosen = false, startedAt = 0, duration = null;
 let myId = Math.random().toString(36).slice(2);
+// أضواء وكرات طايرة حول الطاولة
+["#be5aff", "#00c8ff", "#ff5aaa"].forEach((color, i) => {
+  const beam = document.createElement("div");
+  beam.className = "beam";
+  beam.style.cssText = `left:${5 + i * 34}%;background:linear-gradient(${color},transparent);animation-delay:${-i * 2.3}s`;
+  $("bg").appendChild(beam);
+});
+[[1,"#f5c400",2,8,46],[8,"#111",82,5,58],[3,"#d92c2c",88,44,42],[2,"#1e5bd8",-2,52,52],[4,"#7b2fbf",3,82,40],[5,"#f07a12",84,80,54]]
+  .forEach(([n, color, x, y, size], i) => {
+    const ball = document.createElement("div");
+    ball.className = "ball";
+    ball.style.cssText = `left:${x}%;top:${y}%;width:${size}px;height:${size}px;font-size:${size / 4}px;animation-delay:${-i}s;` +
+      `background:radial-gradient(circle at 32% 28%,#fff 0 6%,${color} 35%,#000 120%);box-shadow:0 0 18px ${color === "#111" ? "#fff" : color}`;
+    ball.innerHTML = `<b>${n}</b>`;
+    $("bg").appendChild(ball);
+  });
 try { myId = sessionStorage.getItem("id") || myId; sessionStorage.setItem("id", myId); } catch {}
 
 async function api(path, method = "GET", body) {
