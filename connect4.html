@@ -169,8 +169,8 @@ if (inDiscord)
   import("/npm/@discord/embedded-app-sdk@2.1.0/+esm")
     .then(({DiscordSDK}) => new DiscordSDK("1586476244361547879").ready())
     .catch(error => console.error(error));
-const room = await api("").catch(() => null);
-online = !!room?.open;
+const mode = query.get("mode");  // يجي من الصفحة الأولى فما ننتظر القاعدة
+online = mode ? mode === "friend" : !!(await api("").catch(() => null))?.open;
 ready = true;
 $("new").hidden = online;
 $("new").onclick = openLevels;

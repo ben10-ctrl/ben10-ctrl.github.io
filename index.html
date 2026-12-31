@@ -40,7 +40,7 @@ button,select{margin:10px 4px;padding:10px 18px;border:0;border-radius:10px;back
 <div id="bg"></div>
 <div id="bots" hidden><h2>اختر خصمك</h2></div>
 <div id="promo" hidden><div>اختر قطعة الترقية</div><div id="choices"></div></div>
-<h1>شطرنج <small style="font-size:13px">v15</small></h1>
+<h1>شطرنج <small style="font-size:13px">v16</small></h1>
 <div id="watchers"></div>
 <div id="status">جاري التحميل...</div>
 <div class="taken" id="top"></div>
@@ -335,9 +335,12 @@ function restart() {
 }
 try {
   // نفس الموقع يشغل أكثر من لعبة: البوت يكتب اسم اللعبة في الغرفة
-  const app = await (await api("/app")).json().catch(() => null);
-  if (app === "pool" || app === "connect4") {
-    location.replace(app + ".html" + location.search);
+  const room = await (await api("")).json().catch(() => null);
+  if (room?.app === "pool" || room?.app === "connect4") {
+    // نمرر طريقة اللعب عشان الصفحة التالية ما تسأل القاعدة مرة ثانية
+    const next = new URLSearchParams(location.search);
+    next.set("mode", room.open ? "friend" : "solo");
+    location.replace(room.app + ".html?" + next);
     await new Promise(() => {});
   }
   decorate();
