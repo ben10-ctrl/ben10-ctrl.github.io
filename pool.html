@@ -7,11 +7,15 @@ body{margin:0;background:radial-gradient(circle at 20% 10%,#4a1580,#0a081a 60%);
   padding:calc(env(safe-area-inset-top) + 56px) 4px 0;box-sizing:border-box}
 #status{color:#78e6ff;margin:4px;min-height:40px;font-size:15px}
 canvas{width:min(94vw,36vh);touch-action:none;display:block;margin:auto}
+#levels{position:fixed;inset:0;background:#0a081af0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#levels[hidden]{display:none}
+#levels button{width:220px;font-size:20px}
 button{margin:8px;padding:9px 20px;border:0;border-radius:10px;background:#5865f2;color:#fff;font-size:15px}
 </style></head><body>
 <div id="status">جاري الاتصال...</div>
 <div id="score" style="margin:4px;font-size:15px;color:#ffd24a"></div>
 <canvas width="440" height="840"></canvas>
+<div id="levels" hidden><h2>اختر مستوى البوت</h2><button data-level="medium">متوسط</button><button data-level="hard">صعب</button></div>
 <button id="new">لعبة جديدة</button>
 <script type="module">
 const query = new URLSearchParams(location.search), inDiscord = query.has("frame_id");
@@ -21,7 +25,8 @@ const $ = id => document.getElementById(id), ctx = document.querySelector("canva
 const W = 400, H = 800, R = 11;
 const POCKETS = [[6,6],[394,6],[2,400],[398,400],[6,794],[394,794]];
 const COLORS = ["#fff","#f5c400","#1e5bd8","#d92c2c","#7b2fbf","#f07a12","#12914a","#8c2432","#111"];
-let online = false, seat = null, players = {}, state, moving = false, drag = null, seenShot = 0, ready = false;
+let online = false, seat = null, players = {}, state, moving = false, drag = null, seenShot = 0, ready = false, over = null;
+let level = "medium", chosen = false, startedAt = 0, duration = null;
 let myId = Math.random().toString(36).slice(2);
 try { myId = sessionStorage.getItem("id") || myId; sessionStorage.setItem("id", myId); } catch {}
 
@@ -118,7 +123,9 @@ function shoot(vx, vy) {
       seenShot = Date.now();
       try { await api("/pool", "PUT", {id: seenShot, by: myId, vx, vy, before, after: state}); }
       catch (e) { $("status").textContent = e.message; }
-    } else if (state.turn === 1 && state.winner < 0) setTimeout(botShot, 900);
+      if (state.winner >= 0) await api("/over", "PUT", state.winner === 0 ? "w" : "b").catch(() => {});
+    } else if (state.winner >= 0) sendSolo();
+    else if (state.turn === 1) setTimeout(botShot, 900);
   });
 }
 function botShot() {
@@ -141,12 +148,14 @@ function botShot() {
   }
   const t = targets(1)[0];
   if (!best) best = {a: Math.atan2(t.y - cue.y, t.x - cue.x), power: 11};
-  const a = best.a + (Math.random() - 0.5) * 0.035;  // خطأ بسيط عشان ما يكون مثالي
+  const a = best.a + (Math.random() - 0.5) * (level === "hard" ? 0.006 : 0.05);  // خطأ التصويب حسب المستوى
   shoot(Math.cos(a) * best.power, Math.sin(a) * best.power);
 }
-const myTurn = () => ready && !moving && state.winner < 0 && (online ? players.p1 && players.p2 && state.turn === (seat === "p1" ? 0 : 1) && !!seat : state.turn === 0);
+const myTurn = () => ready && !moving && !over && state.winner < 0 && (online ? players.p1 && players.p2 && state.turn === (seat === "p1" ? 0 : 1) && !!seat : state.turn === 0);
 function statusText() {
   const me = seat === "p2" ? 1 : 0, kind = g => g === "solid" ? "السادة" : g === "stripe" ? "المخططة" : "غير محددة";
+  if (over === "left") return "انلغت المباراة، أحد اللاعبين خرج.";
+  if (over === "timeout") return "انلغت المباراة، ما دخل أحد.";
   if (online && (!players.p1 || !players.p2)) return "بانتظار صديقك...";
   if (state.winner >= 0) return online && !seat ? "انتهت المباراة" : state.winner === me ? "فزت! 🎉" : "خسرت";
   const turn = online && !seat ? "أنت تشاهد" : state.turn === me ? "دورك، اسحب للخلف وأفلت" : online ? "دور صديقك" : "دور البوت";
@@ -192,6 +201,21 @@ canvas.onpointerup = () => {
   const power = Math.min(1, d / 180) * 19;
   shoot(dx / d * power, dy / d * power);
 };
+async function sendSolo() {
+  const result = state.winner < 0 ? null : state.winner === 0 ? "win" : "loss";
+  if (result && duration === null) duration = Date.now() - startedAt;
+  try { await api("/solo", "PUT", {result, ms: duration ?? Date.now() - startedAt}); } catch {}
+}
+function heartbeat() {
+  if (chosen) sendSolo();
+  setTimeout(heartbeat, 2000);
+}
+function openLevels() { if (!moving) { chosen = false; $("levels").hidden = false; } }
+function startSolo(value) {
+  level = value; state = newState(); startedAt = Date.now(); duration = null; chosen = true;
+  $("levels").hidden = true;
+  draw();
+}
 async function claim() {
   for (const slot of ["p1", "p2"]) {
     const p = await api("/players/" + slot);
@@ -206,8 +230,10 @@ async function claim() {
 async function sync() {
   try {
     if (!seat) seat = await claim();
+    if (seat && !over) await api("/players/" + seat, "PUT", {id: myId, t: {".sv": "timestamp"}});
     const room = await api("") || {};
     players = room.players || {};
+    over = room.over || null;
     const shot = room.pool;
     if (!moving && shot && shot.id !== seenShot) {
       seenShot = shot.id;
@@ -228,7 +254,9 @@ const room = await api("").catch(() => null);
 online = !!room?.open;
 ready = true;
 $("new").hidden = online;
-$("new").onclick = () => { if (!moving) { state = newState(); draw(); } };
+$("new").onclick = openLevels;
+document.querySelectorAll("#levels button").forEach(b => b.onclick = () => startSolo(b.dataset.level));
 draw();
 if (online) sync();
+else { openLevels(); heartbeat(); }
 </script></body></html>
