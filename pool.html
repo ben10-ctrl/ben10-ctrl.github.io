@@ -19,17 +19,13 @@ body{background:none}
 /* أرضية شبكة بمنظور تتحرك */
 #floor{position:absolute;left:-50%;width:200%;bottom:0;height:45%;transform:perspective(300px) rotateX(55deg);transform-origin:bottom;
   background:repeating-linear-gradient(90deg,transparent 0 38px,#be5aff99 38px 40px),repeating-linear-gradient(0deg,transparent 0 38px,#00c8ff88 38px 40px);
-  -webkit-mask-image:linear-gradient(transparent,#000 60%);mask-image:linear-gradient(transparent,#000 60%);animation:run 3s linear infinite}
-@keyframes run{to{background-position:0 40px}}
+  -webkit-mask-image:linear-gradient(transparent,#000 60%);mask-image:linear-gradient(transparent,#000 60%);}
 /* أعمدة ضوء من السقف */
-.beam{position:absolute;top:-10%;width:90px;height:80%;filter:blur(14px);opacity:.28;transform-origin:top;
-  clip-path:polygon(40% 0,60% 0,100% 100%,0 100%);animation:swing 7s ease-in-out infinite alternate}
-@keyframes swing{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
-.ball{position:absolute;border-radius:50%;display:flex;align-items:center;justify-content:center;animation:float 6s ease-in-out infinite alternate}
+.beam{position:absolute;top:-10%;width:90px;height:80%;opacity:.18;transform-origin:top;
+  clip-path:polygon(40% 0,60% 0,100% 100%,0 100%);}
+.ball{position:absolute;border-radius:50%;display:flex;align-items:center;justify-content:center;}
 .ball b{background:#fff;color:#111;border-radius:50%;width:48%;height:48%;display:flex;align-items:center;justify-content:center}
-@keyframes float{from{transform:translateY(-12px) rotate(-12deg)}to{transform:translateY(14px) rotate(14deg)}}
-canvas{border-radius:14px;box-shadow:0 0 0 2px #be5aff,0 0 22px #be5aff,0 0 46px #00c8ff88;animation:glow 3s ease-in-out infinite alternate}
-@keyframes glow{to{box-shadow:0 0 0 2px #00c8ff,0 0 26px #00c8ff,0 0 56px #be5aff88}}
+canvas{border-radius:14px;box-shadow:0 0 0 2px #be5aff;}
 </style></head><body>
 <div id="bg"><div id="floor"></div></div>
 <div id="status">جاري الاتصال...</div>
